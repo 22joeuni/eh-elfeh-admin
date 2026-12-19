@@ -12,7 +12,7 @@ const VERSIONS = {
   v2: { label: 'v0.2', url: 'https://22joeuni.github.io/eh-elfeh-v2/', desc: 'النسخة القديمة (بالموسيقى)' }
 };
 const LIVE_URL = 'https://22joeuni.github.io/elfeh/';
-const TEST_URL = 'https://22joeuni.github.io/elfeh/test/';
+const TEST_URL = 'https://22joeuni.github.io/elfeh/tester/';
 const LIVE_DEFAULT = 'v3';
 
 const $ = (s, el) => (el || document).querySelector(s);
