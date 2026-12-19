@@ -107,6 +107,7 @@ const canTouch = card => canEditAll() || (card && card.created_by && state.profi
 /* ---------- login screen ---------- */
 function renderLogin(msg) {
   document.body.classList.remove('is-owner');
+  const so = $('#signout'); if (so) so.style.display = 'none';
   $('#tabs').innerHTML = '';
   $('#who').textContent = '';
   view().innerHTML = `
