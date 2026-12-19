@@ -1,0 +1,549 @@
+'use strict';
+/* أدمن ايه الإفيه — لوحة تحكم على سوبابيز */
+const SB = 'https://pafrvbjcejxhthtafgsy.supabase.co';
+const KEY = 'sb_publishable_I22c_OOIwS0slj7kNybYiA_IExDOsES';
+const GAME_BASE = 'https://22joeuni.github.io/eh-elfeh-v2/';
+const SKEY = 'ee_admin_session';
+
+const $ = (s, el) => (el || document).querySelector(s);
+const view = () => $('#view');
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const AR = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+const num = n => String(n == null ? 0 : n).replace(/\d/g, d => AR[+d]);
+
+const state = { tab: 'cards', cards: [], q: '', cat: 'الكل', profile: null, session: null, events: [] };
+
+/* ---------- session ---------- */
+function loadSession() {
+  try { return JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch (e) { return null; }
+}
+function saveSession(s) {
+  if (s) localStorage.setItem(SKEY, JSON.stringify(s)); else localStorage.removeItem(SKEY);
+  state.session = s;
+}
+function token() { return state.session ? state.session.access_token : null; }
+
+async function refresh() {
+  const s = state.session;
+  if (!s || !s.refresh_token) return false;
+  const r = await fetch(SB + '/auth/v1/token?grant_type=refresh_token', {
+    method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refresh_token: s.refresh_token })
+  });
+  if (!r.ok) return false;
+  const d = await r.json();
+  saveSession({ ...s, access_token: d.access_token, refresh_token: d.refresh_token || s.refresh_token, expires_at: Date.now() + (d.expires_in || 3600) * 1000 });
+  return true;
+}
+
+async function api(path, opts, retried) {
+  const o = Object.assign({}, opts || {});
+  o.headers = Object.assign({ apikey: KEY, Authorization: 'Bearer ' + (token() || KEY) }, o.headers || {});
+  if (o.body && !(o.body instanceof FormData)) o.headers['Content-Type'] = 'application/json';
+  const r = await fetch(SB + path, o);
+  if (r.status === 401 && !retried) {
+    if (await refresh()) return api(path, opts, true);
+    await signOut(true);
+    throw new Error('الجلسة خلصت، سجّل دخول تاني');
+  }
+  const txt = await r.text();
+  let data = null;
+  try { data = txt ? JSON.parse(txt) : null; } catch (e) { data = txt; }
+  if (!r.ok) {
+    const msg = (data && (data.message || data.error_description || data.msg || data.hint || data.error)) || ('خطأ ' + r.status);
+    throw new Error(msg);
+  }
+  return data;
+}
+
+function toast(msg, isErr) {
+  const old = $('.toast'); if (old) old.remove();
+  const d = document.createElement('div');
+  d.className = 'toast' + (isErr ? ' err' : '');
+  d.textContent = msg;
+  document.body.appendChild(d);
+  setTimeout(() => d.remove(), isErr ? 4200 : 2300);
+}
+
+/* ---------- auth ---------- */
+async function signIn(email, password) {
+  const r = await fetch(SB + '/auth/v1/token?grant_type=password', {
+    method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password })
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const m = d.error_description || d.msg || d.message || 'بيانات الدخول غلط';
+    throw new Error(/invalid/i.test(m) ? 'الإيميل أو الباسورد غلط' : m);
+  }
+  const s = { access_token: d.access_token, refresh_token: d.refresh_token, expires_at: Date.now() + (d.expires_in || 3600) * 1000, user: d.user };
+  saveSession(s);
+  await loadProfile();
+}
+
+async function loadProfile() {
+  const uid = state.session && state.session.user && state.session.user.id;
+  if (!uid) throw new Error('مفيش جلسة');
+  const rows = await api('/rest/v1/profiles?select=*&id=eq.' + uid);
+  const p = rows && rows[0];
+  if (!p) throw new Error('الأكونت ده مش متسجل في اللوحة');
+  if (p.blocked) { await signOut(true); throw new Error('الأكونت ده متوقف'); }
+  state.profile = p;
+  return p;
+}
+
+async function signOut(silent) {
+  const t = token();
+  saveSession(null); state.profile = null; state.cards = [];
+  if (t) { try { await fetch(SB + '/auth/v1/logout', { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + t } }); } catch (e) {} }
+  if (!silent) render();
+}
+
+const isOwner = () => !!(state.profile && state.profile.role === 'owner');
+const canEditAll = () => !!(state.profile && (state.profile.role === 'owner' || state.profile.can_edit));
+const canTouch = card => canEditAll() || (card && card.created_by && state.profile && card.created_by === state.profile.id);
+
+/* ---------- login screen ---------- */
+function renderLogin(msg) {
+  document.body.classList.remove('is-owner');
+  $('#tabs').innerHTML = '';
+  $('#who').textContent = '';
+  view().innerHTML = `
+    <h1>ادخل اللوحة</h1>
+    <p class="lede">الإيميل والباسورد اللي اتبعتوا لك.</p>
+    <div class="card">
+      <form id="lf">
+        <label class="f">الإيميل</label>
+        <input type="email" id="em" autocomplete="username" inputmode="email" dir="ltr" placeholder="name@efeh.joe">
+        <label class="f">الباسورد</label>
+        <input type="password" id="pw" autocomplete="current-password" dir="ltr">
+        <div style="height:14px"></div>
+        <button class="btn red block" type="submit" id="lb">دخول</button>
+      </form>
+      <div id="lerr" class="muted" style="color:var(--red);margin-top:10px;${msg ? '' : 'display:none'}">${esc(msg || '')}</div>
+    </div>`;
+  $('#lf').addEventListener('submit', async e => {
+    e.preventDefault();
+    const b = $('#lb'); b.disabled = true; b.textContent = '...';
+    try {
+      await signIn($('#em').value.trim(), $('#pw').value);
+      toast('أهلاً ' + (state.profile.username || ''));
+      render();
+    } catch (err) {
+      const e2 = $('#lerr'); e2.style.display = 'block'; e2.textContent = err.message;
+      b.disabled = false; b.textContent = 'دخول';
+    }
+  });
+}
+
+/* ---------- shell ---------- */
+function render() {
+  if (!state.profile) { renderLogin(); return; }
+  document.body.classList.toggle('is-owner', isOwner());
+  $('#who').innerHTML = esc(state.profile.email) + '<br>' +
+    (isOwner() ? 'أونر' : (state.profile.can_edit ? 'يضيف ويعدل' : 'يضيف بس'));
+  renderTabs();
+  if (state.tab === 'cards') renderCards();
+  else if (state.tab === 'new') renderForm(null);
+  else if (state.tab === 'members') renderMembers();
+  else if (state.tab === 'log') renderLog();
+}
+
+function renderTabs() {
+  const tabs = [['cards', '📚', 'الكروت'], ['new', '➕', 'كارت جديد']];
+  if (isOwner()) tabs.push(['members', '👥', 'الأعضاء'], ['log', '📝', 'السجل']);
+  $('#tabs').innerHTML = tabs.map(([k, i, t]) =>
+    `<button data-tab="${k}" class="${state.tab === k ? 'on' : ''}"><span>${i}</span>${t}</button>`).join('');
+  $('#tabs').querySelectorAll('button').forEach(b => b.onclick = () => { state.tab = b.dataset.tab; render(); });
+}
+
+/* ---------- cards list ---------- */
+async function loadCards() {
+  state.cards = await api('/rest/v1/cards?select=*&order=position.asc,created_at.asc');
+  return state.cards;
+}
+
+const imgUrl = p => (!p ? '' : (/^https?:/i.test(p) ? p : GAME_BASE + p.replace(/^\/+/, '')));
+
+async function renderCards() {
+  view().innerHTML = '<div class="empty">بتحمّل…</div>';
+  try { await loadCards(); } catch (e) { view().innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  const cats = ['الكل'].concat(Array.from(new Set(state.cards.map(c => c.cat))).filter(Boolean));
+  view().innerHTML = `
+    <h1>الكروت (${num(state.cards.length)})</h1>
+    <p class="lede">أي كارت تضيفه هنا بيظهر في اللعبة على طول.</p>
+    <input type="text" id="q" placeholder="دور في السؤال أو الإجابة" value="${esc(state.q)}">
+    <div class="chips" id="cats" style="margin-top:8px">
+      ${cats.map(c => `<button class="chip ${state.cat === c ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}
+    </div>
+    <div id="list"></div>`;
+  $('#q').oninput = e => { state.q = e.target.value; paintList(); };
+  $('#cats').querySelectorAll('.chip').forEach(b => b.onclick = () => {
+    state.cat = b.dataset.cat;
+    $('#cats').querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b));
+    paintList();
+  });
+  paintList();
+}
+
+function paintList() {
+  const q = state.q.trim().toLowerCase();
+  const list = state.cards.filter(c =>
+    (state.cat === 'الكل' || c.cat === state.cat) &&
+    (!q || (c.prompt + ' ' + c.answer + ' ' + (c.extra_answers || []).join(' ') + ' ' + (c.hint || '')).toLowerCase().includes(q))
+  );
+  const box = $('#list');
+  if (!list.length) { box.innerHTML = '<div class="empty">مفيش كروت بالفلتر ده.</div>'; return; }
+  box.innerHTML = list.map(c => {
+    const when = c.created_at ? new Date(c.created_at).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' }) : '';
+    const im = c.img ? `<img class="thumb" src="${esc(imgUrl(c.img))}" loading="lazy" alt="">` : '<div class="thumb ph">🖼️</div>';
+    return `<div class="card" data-id="${c.id}">
+      <div class="item">${im}
+        <div class="grow">
+          <div class="q">${esc(c.prompt)}</div>
+          <div class="a">↳ ${esc(c.answer)}</div>
+          ${(c.extra_answers || []).length ? `<div class="muted">+ ${esc((c.extra_answers || []).join(' / '))}</div>` : ''}
+          <div class="muted" style="margin-top:4px">${esc(c.cat)} · ${esc(c.created_by_email || '—')} · ${esc(when)}${c.active ? '' : ' · <span class="pill red">مخفي</span>'}</div>
+        </div>
+      </div>
+      <div class="acts">
+        ${canTouch(c) ? `<button class="btn ghost sm" data-act="edit">تعديل</button>` : ''}
+        ${isOwner() ? `<button class="btn ghost sm" data-act="history">تاريخه</button>` : ''}
+        ${canTouch(c) ? `<button class="btn ghost sm" data-act="del" style="color:var(--red)">حذف</button>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+  box.querySelectorAll('.card').forEach(el => {
+    const card = state.cards.find(c => c.id === el.dataset.id);
+    el.querySelectorAll('button[data-act]').forEach(b => b.onclick = () => {
+      const a = b.dataset.act;
+      if (a === 'edit') renderForm(card);
+      if (a === 'history') cardHistory(card);
+      if (a === 'del') delCard(card);
+    });
+  });
+}
+
+async function delCard(card) {
+  if (!confirm('تحذف الكارت ده نهائي؟\n\n' + card.prompt + '\n↳ ' + card.answer)) return;
+  try {
+    await api('/rest/v1/cards?id=eq.' + card.id, { method: 'DELETE' });
+    toast('اتحذف');
+    state.tab = 'cards'; render();
+  } catch (e) { toast(e.message, true); }
+}
+
+/* ---------- card form ---------- */
+const CATS = ['ميم', 'جملة', 'مثل'];
+
+function sheet(html) {
+  const old = $('#sheet'); if (old) old.remove();
+  const d = document.createElement('div');
+  d.id = 'sheet'; d.className = 'sheet';
+  d.innerHTML = '<div class="inner">' + html + '</div>';
+  d.addEventListener('click', e => { if (e.target === d) d.remove(); });
+  document.body.appendChild(d);
+  return d;
+}
+const closeSheet = () => { const s = $('#sheet'); if (s) s.remove(); };
+
+function renderForm(card) {
+  state.tab = 'new';
+  renderTabs();
+  const c = card || { cat: 'ميم', prompt: '', answer: '', extra_answers: [], hint: '', src: '', img: '', reveal: '', video_id: '', video_start: '', video_end: '', active: true, position: '' };
+  const cats = CATS.concat(state.cards.map(x => x.cat)).filter((v, i, a) => a.indexOf(v) === i);
+  view().innerHTML = `
+    <h1>${card ? 'تعديل كارت' : 'كارت جديد'}</h1>
+    <p class="lede">${card ? 'التعديل بيتسجل باسمك في السجل.' : 'الكارت بيظهر في اللعبة أول ما تحفظ.'}</p>
+    <div class="card">
+      <label class="f">النوع</label>
+      <div class="chips" id="fcats">${cats.map(k => `<button class="chip ${k === c.cat ? 'on' : ''}" data-c="${esc(k)}">${esc(k)}</button>`).join('')}</div>
+      <input type="text" id="fcat" value="${esc(c.cat)}" placeholder="أو اكتب نوع جديد">
+
+      <label class="f">السؤال / البداية *</label>
+      <textarea id="fprompt" placeholder="مثال: إيه الميم ده؟">${esc(c.prompt)}</textarea>
+
+      <label class="f">الإجابة الصح *</label>
+      <input type="text" id="fanswer" value="${esc(c.answer)}" placeholder="الإجابة اللي بتتقبل">
+
+      <label class="f">إجابات زيادة بتتقبل كمان</label>
+      <div id="fextras"></div>
+      <button class="btn ghost sm" id="addextra" type="button">+ إجابة زيادة</button>
+
+      <label class="f">توضيح / تلميح</label>
+      <input type="text" id="fhint" value="${esc(c.hint || '')}">
+
+      <label class="f">المصدر (فيلم/مسلسل)</label>
+      <input type="text" id="fsrc" value="${esc(c.src || '')}">
+
+      <label class="f">صورة السؤال</label>
+      <input type="text" id="fimg" value="${esc(c.img || '')}" dir="ltr" placeholder="لينك صورة أو media/m1-q.jpg">
+      <div class="row" style="margin-top:6px">
+        <input type="file" id="fimgf" accept="image/*" style="font-size:12px">
+      </div>
+
+      <label class="f">صورة الإجابة (اختياري)</label>
+      <input type="text" id="freveal" value="${esc(c.reveal || '')}" dir="ltr">
+      <div class="row" style="margin-top:6px">
+        <input type="file" id="frevealf" accept="image/*" style="font-size:12px">
+      </div>
+
+      <label class="f">فيديو يوتيوب (اختياري)</label>
+      <div class="row">
+        <input type="text" id="fvid" value="${esc(c.video_id || '')}" dir="ltr" placeholder="YouTube ID" class="grow">
+        <input type="number" id="fvstart" value="${c.video_start == null ? '' : c.video_start}" placeholder="من" style="max-width:78px">
+        <input type="number" id="fvend" value="${c.video_end == null ? '' : c.video_end}" placeholder="لـ" style="max-width:78px">
+      </div>
+
+      <label class="f">الترتيب (رقم أصغر = قبل)</label>
+      <input type="number" id="fpos" value="${c.position == null ? '' : c.position}" placeholder="تلقائي">
+
+      <label class="f row" style="gap:8px;align-items:center">
+        <input type="checkbox" id="factive" ${c.active ? 'checked' : ''} style="width:22px;height:22px;min-height:0">
+        <span>ظاهر في اللعبة</span>
+      </label>
+
+      <div style="height:14px"></div>
+      <button class="btn red block" id="fsave">${card ? 'احفظ التعديل' : 'أضف الكارت'}</button>
+      ${card ? '<div style="height:8px"></div><button class="btn ghost block" id="fcancel">إلغاء</button>' : ''}
+    </div>`;
+
+  const extrasBox = $('#fextras');
+  const addExtra = v => {
+    const d = document.createElement('div');
+    d.className = 'row'; d.style.marginBottom = '6px';
+    d.innerHTML = `<input type="text" value="${esc(v || '')}" placeholder="إجابة مقبولة زيادة" class="grow"><button class="btn ghost sm" type="button" style="color:var(--red)">✕</button>`;
+    d.querySelector('button').onclick = () => d.remove();
+    extrasBox.appendChild(d);
+  };
+  (c.extra_answers || []).forEach(addExtra);
+  $('#addextra').onclick = () => addExtra('');
+
+  $('#fcats').querySelectorAll('.chip').forEach(b => b.onclick = () => {
+    $('#fcat').value = b.dataset.c;
+    $('#fcats').querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b));
+  });
+
+  const up = (fileInput, target) => {
+    fileInput.onchange = async () => {
+      const f = fileInput.files && fileInput.files[0];
+      if (!f) return;
+      toast('بترفع الصورة…');
+      try {
+        const ext = (f.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const path = 'u/' + Date.now() + '-' + Math.random().toString(36).slice(2, 7) + '.' + ext;
+        const r = await fetch(SB + '/storage/v1/object/memes/' + path, {
+          method: 'POST',
+          headers: { apikey: KEY, Authorization: 'Bearer ' + token(), 'Content-Type': f.type || 'image/jpeg', 'x-upsert': 'true' },
+          body: f
+        });
+        if (!r.ok) { const t = await r.text(); throw new Error(t.slice(0, 140) || 'فشل الرفع'); }
+        $(target).value = SB + '/storage/v1/object/public/memes/' + path;
+        toast('اترفعت ✓');
+      } catch (e) { toast(e.message, true); }
+    };
+  };
+  up($('#fimgf'), '#fimg');
+  up($('#frevealf'), '#freveal');
+
+  if (card) $('#fcancel').onclick = () => { state.tab = 'cards'; render(); };
+
+  $('#fsave').onclick = async () => {
+    const btn = $('#fsave'); btn.disabled = true; btn.textContent = 'بيحفظ…';
+    const extras = Array.from(extrasBox.querySelectorAll('input')).map(i => i.value.trim()).filter(Boolean);
+    const payload = {
+      cat: ($('#fcat').value || 'ميم').trim(),
+      prompt: $('#fprompt').value.trim(),
+      answer: $('#fanswer').value.trim(),
+      extra_answers: extras,
+      hint: $('#fhint').value.trim() || null,
+      src: $('#fsrc').value.trim() || null,
+      img: $('#fimg').value.trim() || null,
+      reveal: $('#freveal').value.trim() || null,
+      video_id: $('#fvid').value.trim() || null,
+      video_start: $('#fvstart').value === '' ? null : Number($('#fvstart').value),
+      video_end: $('#fvend').value === '' ? null : Number($('#fvend').value),
+      active: $('#factive').checked
+    };
+    if ($('#fpos').value !== '') payload.position = Number($('#fpos').value);
+    if (!payload.prompt || !payload.answer) {
+      toast('السؤال والإجابة مطلوبين', true); btn.disabled = false; btn.textContent = 'احفظ'; return;
+    }
+    try {
+      if (card) {
+        await api('/rest/v1/cards?id=eq.' + card.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(payload) });
+        toast('اتحفظ ✓');
+      } else {
+        if (payload.position == null) {
+          const max = state.cards.reduce((m, c) => Math.max(m, c.position || 0), 0);
+          payload.position = max + 10;
+        }
+        await api('/rest/v1/cards', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(payload) });
+        toast('اتضاف ✓');
+      }
+      state.tab = 'cards'; state.q = ''; render();
+    } catch (e) { toast(e.message, true); btn.disabled = false; btn.textContent = card ? 'احفظ التعديل' : 'أضف الكارت'; }
+  };
+}
+
+/* ---------- history of one card ---------- */
+async function cardHistory(card) {
+  let evs = [];
+  try { evs = await api('/rest/v1/card_events?select=*&card_id=eq.' + card.id + '&order=at.desc&limit=40'); }
+  catch (e) { toast(e.message, true); return; }
+  sheet(`<div class="row between"><h2 style="margin:0">تاريخ الكارت</h2><button class="btn ghost sm" onclick="closeSheet()">✕</button></div>
+    <p class="lede">${esc(card.prompt)}</p>
+    ${evs.length ? evs.map(evHtml).join('') : '<div class="empty">مفيش تغييرات مسجلة.</div>'}`);
+  bindReverts();
+}
+
+function evHtml(e) {
+  const label = { insert: 'أضاف', update: 'عدّل', delete: 'حذف', user_update: 'غيّر صلاحية', password_reset: 'عمل باسورد جديد' }[e.action] || e.action;
+  const cls = e.action === 'delete' ? 'del' : (e.action === 'insert' ? 'add' : '');
+  const when = new Date(e.at).toLocaleString('ar-EG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  let detail = '';
+  if (e.action === 'update' && e.before && e.after) {
+    const diffs = [];
+    ['prompt', 'answer', 'cat', 'hint', 'src', 'img', 'reveal', 'active'].forEach(k => {
+      const a = JSON.stringify(e.before[k]), b = JSON.stringify(e.after[k]);
+      if (a !== b) diffs.push(k);
+    });
+    if (JSON.stringify(e.before.extra_answers) !== JSON.stringify(e.after.extra_answers)) diffs.push('extra_answers');
+    detail = diffs.length ? 'غيّر: ' + diffs.map(k => ({ prompt: 'السؤال', answer: 'الإجابة', cat: 'النوع', hint: 'التوضيح', src: 'المصدر', img: 'الصورة', reveal: 'صورة الإجابة', active: 'الظهور', extra_answers: 'إجابات زيادة' }[k] || k)).join('، ') : '';
+  }
+  if (e.action === 'delete' && e.before) detail = 'الكارت: ' + (e.before.prompt || '');
+  return `<div class="ev ${cls}">
+    <div class="t">${esc(when)}</div>
+    <div style="font-weight:900;font-size:14px">${esc(e.actor_email || '—')} ${esc(label)}</div>
+    ${detail ? `<div class="muted">${esc(detail)}</div>` : ''}
+    ${isOwner() ? `<button class="btn ghost sm" data-ev="${e.id}" style="margin-top:6px">رجّع الحالة دي</button>` : ''}
+  </div>`;
+}
+
+function bindReverts() {
+  document.querySelectorAll('button[data-ev]').forEach(b => b.onclick = async () => {
+    if (!confirm('ترجّع الكارت للحالة اللي قبل التغيير ده؟')) return;
+    try {
+      const r = await api('/rest/v1/rpc/owner_revert', { method: 'POST', body: JSON.stringify({ p_event: Number(b.dataset.ev) }) });
+      if (r && r.ok === false) throw new Error(r.error || 'فشل');
+      toast('رجعت الحالة ✓'); closeSheet();
+      state.tab = 'cards'; render();
+    } catch (e) { toast(e.message, true); }
+  });
+}
+
+/* ---------- members (owner) ---------- */
+async function renderMembers() {
+  if (!isOwner()) { state.tab = 'cards'; render(); return; }
+  view().innerHTML = '<div class="empty">بتحمّل…</div>';
+  let ps = [];
+  try { ps = await api('/rest/v1/profiles?select=*&order=created_at.asc'); }
+  catch (e) { view().innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  view().innerHTML = `
+    <h1>الأعضاء (${num(ps.length)})</h1>
+    <p class="lede">تقدر توقّف أي حد على طول، وتحدد مين يضيف بس ومين يعدل كمان، وتعمل باسورد جديد لأي حد.</p>
+    ${ps.map(p => {
+      const isMe = p.id === state.profile.id;
+      return `<div class="card" data-u="${p.id}">
+        <div class="row between">
+          <div class="grow">
+            <div class="q" dir="ltr" style="text-align:right">${esc(p.email)}</div>
+            <div class="muted">${esc(p.username || '')} · ${p.role === 'owner' ? 'أونر' : 'عضو'}${p.blocked ? ' · <span class="pill red">موقوف</span>' : ''}${p.can_edit ? '' : ' · <span class="pill">يضيف بس</span>'}</div>
+          </div>
+        </div>
+        ${isMe ? '<div class="muted" style="margin-top:6px">ده أكونتك.</div>' : `
+        <div class="acts">
+          <button class="btn ghost sm" data-act="edit">${p.can_edit ? 'يضيف بس' : 'يضيف ويعدل'}</button>
+          <button class="btn ghost sm" data-act="block" style="color:${p.blocked ? 'var(--teal)' : 'var(--red)'}">${p.blocked ? 'فك الوقف' : 'وقّفه'}</button>
+          <button class="btn ghost sm" data-act="pw">باسورد جديد</button>
+        </div>`}
+      </div>`;
+    }).join('')}`;
+  view().querySelectorAll('.card[data-u]').forEach(el => {
+    const p = ps.find(x => x.id === el.dataset.u);
+    el.querySelectorAll('button[data-act]').forEach(b => b.onclick = async () => {
+      const a = b.dataset.act;
+      try {
+        if (a === 'edit') {
+          await api('/rest/v1/rpc/owner_set_user', { method: 'POST', body: JSON.stringify({ p_user: p.id, p_can_edit: !p.can_edit }) });
+          toast('اتغيرت الصلاحية ✓'); renderMembers();
+        }
+        if (a === 'block') {
+          if (!p.blocked && !confirm('توقف ' + p.email + ' على طول؟ مش هيقدر يدخل ولا يعدل.')) return;
+          await api('/rest/v1/rpc/owner_set_user', { method: 'POST', body: JSON.stringify({ p_user: p.id, p_blocked: !p.blocked }) });
+          toast(p.blocked ? 'اتفك الوقف ✓' : 'اتوقف ✓'); renderMembers();
+        }
+        if (a === 'pw') resetPassword(p);
+      } catch (e) { toast(e.message, true); }
+    });
+  });
+}
+
+function genPassword() {
+  const A = 'abcdefghjkmnpqrstuvwxyz', B = 'ABCDEFGHJKMNPQRSTUVWXYZ', D = '23456789';
+  const all = A + B + D;
+  const buf = new Uint32Array(12);
+  crypto.getRandomValues(buf);
+  let out = A[buf[0] % A.length] + B[buf[1] % B.length] + D[buf[2] % D.length];
+  for (let i = 3; i < 12; i++) out += all[buf[i] % all.length];
+  return out;
+}
+
+async function resetPassword(p) {
+  const pw = genPassword();
+  if (!confirm('أعمل باسورد جديد لـ ' + p.email + '؟ الباسورد القديم مش هيعمل.')) return;
+  try {
+    const r = await api('/rest/v1/rpc/owner_reset_password', { method: 'POST', body: JSON.stringify({ p_user: p.id, p_new_password: pw }) });
+    if (r && r.ok === false) throw new Error(r.error || 'فشل');
+    const s = sheet(`<h2 style="margin-top:0">باسورد جديد</h2>
+      <p class="lede">${esc(p.email)}</p>
+      <div class="code" id="pwc">${esc(pw)}</div>
+      <p class="lede" style="margin-top:10px">انسخه وابعته له. مش هيظهر تاني.</p>
+      <button class="btn teal block" id="cpw">انسخ الباسورد</button>
+      <div style="height:8px"></div>
+      <button class="btn ghost block" onclick="closeSheet()">قفل</button>`);
+    $('#cpw').onclick = async () => {
+      try { await navigator.clipboard.writeText(pw); toast('اتنسخ ✓'); } catch (e) { toast('انسخه بإيدك', true); }
+    };
+  } catch (e) { toast(e.message, true); }
+}
+
+/* ---------- audit log (owner) ---------- */
+async function renderLog() {
+  if (!isOwner()) { state.tab = 'cards'; render(); return; }
+  view().innerHTML = '<div class="empty">بتحمّل…</div>';
+  let evs = [];
+  try { evs = await api('/rest/v1/card_events?select=*&order=at.desc&limit=80'); }
+  catch (e) { view().innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  view().innerHTML = `
+    <h1>السجل</h1>
+    <p class="lede">مين ضاف أو عدّل أو حذف، وامتى.</p>
+    ${evs.length ? evs.map(e => {
+      let head = '';
+      if (e.card_id) {
+        const c = state.cards.find(x => x.id === e.card_id);
+        head = c ? c.prompt : '';
+      }
+      return `<div class="card">${head ? `<div class="q" style="margin-bottom:4px">${esc(head)}</div>` : ''}${evHtml(e)}</div>`;
+    }).join('') : '<div class="empty">مفيش حركة لسه.</div>'}`;
+  bindReverts();
+}
+
+/* ---------- boot ---------- */
+async function boot() {
+  saveSession(loadSession());
+  if (state.session) {
+    try {
+      if (!state.session.expires_at || state.session.expires_at < Date.now() + 60000) await refresh();
+      await loadProfile();
+      render();
+      return;
+    } catch (e) {
+      saveSession(null);
+      renderLogin(e.message === 'الأكونت ده متوقف' ? e.message : '');
+      return;
+    }
+  }
+  renderLogin();
+}
+boot();
