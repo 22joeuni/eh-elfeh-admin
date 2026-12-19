@@ -565,6 +565,7 @@ async function renderMembers() {
   view().innerHTML = `
     <h1>الأعضاء (${num(ps.length)})</h1>
     <p class="lede">تقدر تحدّد مين أدمن ومين تيستر، توقّف أي حد، وتعمل باسورد جديد. التيستر بيدخل لينك التجارب بس.</p>
+    <button class="btn red block" id="addm" style="margin-bottom:10px">➕ عضو جديد</button>
     ${ps.map(p => {
       const isMe = p.id === state.profile.id;
       const roleLabel = p.role === 'owner' ? 'أونر' : (p.role === 'tester' ? 'تيستر' : 'أدمن');
@@ -588,6 +589,8 @@ async function renderMembers() {
         </div>`)}
       </div>`;
     }).join('')}`;
+  const addBtn = $('#addm');
+  if (addBtn) addBtn.onclick = addMember;
   view().querySelectorAll('.card[data-u]').forEach(el => {
     const p = ps.find(x => x.id === el.dataset.u);
     el.querySelectorAll('button[data-act]').forEach(b => b.onclick = async () => {
@@ -615,6 +618,69 @@ async function renderMembers() {
       } catch (e) { toast(e.message, true); }
     });
   });
+}
+
+function errMsg(code) {
+  return {
+    not_owner: 'الأونر بس هو اللي يعمل أعضاء',
+    bad_email: 'الإيميل مش مظبوط',
+    bad_username: 'اليوزر قصير',
+    bad_role: 'الدور مش صح',
+    weak_password: 'الباسورد ٨ حروف على الأقل',
+    email_taken: 'الإيميل ده مستخدم قبل كده',
+    username_taken: 'اليوزر ده مأخوذ',
+    phone_taken: 'الموبايل ده متسجل قبل كده'
+  }[code] || (code || 'فشل');
+}
+
+function addMember() {
+  const s = sheet(`<div class="row between"><h2 style="margin:0">عضو جديد</h2><button class="btn ghost sm" onclick="closeSheet()">✕</button></div>
+    <p class="lede">الإيميل والباسورد اللي هيدخل بيهم، واليوزر والموبايل بتاعه.</p>
+    <label class="f">الإيميل</label>
+    <input type="email" id="me" dir="ltr" placeholder="name@efeh.joe" autocapitalize="off" spellcheck="false">
+    <label class="f">اليوزر</label>
+    <input type="text" id="mu" placeholder="اسمه" autocapitalize="off" spellcheck="false">
+    <label class="f">الموبايل</label>
+    <input type="tel" id="mp" dir="ltr" placeholder="01xxxxxxxxx" inputmode="tel">
+    <label class="f">الدور</label>
+    <div class="chips" id="mr">
+      <button class="chip on" data-r="editor">أدمن</button>
+      <button class="chip" data-r="tester">تيستر</button>
+    </div>
+    <label class="f">الباسورد</label>
+    <input type="text" id="mpw" dir="ltr" value="${esc(genPassword())}" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <div class="row" style="margin-top:8px"><button class="btn ghost sm" id="mregen">اقترح واحد تاني</button></div>
+    <p class="muted" style="margin-top:8px">٨ حروف على الأقل. هيتعرض لك بعد الحفظ عشان تبعته له.</p>
+    <div style="height:10px"></div>
+    <button class="btn red block" id="msave">اعمل الحساب</button>`);
+  let role = 'editor';
+  $('#mr').querySelectorAll('.chip').forEach(b => b.onclick = () => {
+    role = b.dataset.r;
+    $('#mr').querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b));
+  });
+  $('#mregen').onclick = () => { $('#mpw').value = genPassword(); };
+  $('#msave').onclick = async () => {
+    const b = $('#msave'); b.disabled = true; b.textContent = 'بيعمل…';
+    const em = $('#me').value.trim(), un = $('#mu').value.trim(), ph = $('#mp').value.trim(), pw = $('#mpw').value.trim();
+    try {
+      const r = await api('/rest/v1/rpc/owner_create_member', { method: 'POST', body: JSON.stringify({
+        p_email: em, p_username: un, p_phone: ph, p_role: role, p_password: pw
+      }) });
+      if (r && r.ok === false) throw new Error(errMsg(r.error));
+      closeSheet();
+      sheet(`<h2 style="margin-top:0">اتعمل ✓</h2>
+        <p class="lede">${esc(un)} — ${role === 'editor' ? 'أدمن' : 'تيستر'}</p>
+        <div class="code" id="cred">${esc(em)}<br>${esc(pw)}</div>
+        <p class="lede" style="margin-top:10px">انسخهم وابعتهم له. ${role === 'tester' ? 'بيدخل من لينك التجارب.' : 'بيدخل من اللوحة.'}</p>
+        <button class="btn teal block" id="ccred">انسخ الإيميل والباسورد</button>
+        <div style="height:8px"></div>
+        <button class="btn ghost block" onclick="closeSheet()">قفل</button>`);
+      $('#ccred').onclick = async () => {
+        try { await navigator.clipboard.writeText(em + '\n' + pw); toast('اتنسخ ✓'); } catch (e) { toast('انسخه بإيدك', true); }
+      };
+      renderMembers();
+    } catch (e) { toast(e.message, true); b.disabled = false; b.textContent = 'اعمل الحساب'; }
+  };
 }
 
 function genPassword() {
