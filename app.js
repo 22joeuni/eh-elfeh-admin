@@ -491,22 +491,40 @@ function genPassword() {
 }
 
 async function resetPassword(p) {
-  const pw = genPassword();
-  if (!confirm('أعمل باسورد جديد لـ ' + p.email + '؟ الباسورد القديم مش هيعمل.')) return;
-  try {
-    const r = await api('/rest/v1/rpc/owner_reset_password', { method: 'POST', body: JSON.stringify({ p_user: p.id, p_new_password: pw }) });
-    if (r && r.ok === false) throw new Error(r.error || 'فشل');
-    const s = sheet(`<h2 style="margin-top:0">باسورد جديد</h2>
-      <p class="lede">${esc(p.email)}</p>
-      <div class="code" id="pwc">${esc(pw)}</div>
-      <p class="lede" style="margin-top:10px">انسخه وابعته له. مش هيظهر تاني.</p>
-      <button class="btn teal block" id="cpw">انسخ الباسورد</button>
-      <div style="height:8px"></div>
-      <button class="btn ghost block" onclick="closeSheet()">قفل</button>`);
-    $('#cpw').onclick = async () => {
-      try { await navigator.clipboard.writeText(pw); toast('اتنسخ ✓'); } catch (e) { toast('انسخه بإيدك', true); }
-    };
-  } catch (e) { toast(e.message, true); }
+  const s0 = sheet(`<div class="row between"><h2 style="margin:0">باسورد جديد</h2><button class="btn ghost sm" onclick="closeSheet()">✕</button></div>
+    <p class="lede">${esc(p.email)}</p>
+    <label class="f">اكتب الباسورد اللي انت عايزه</label>
+    <input type="text" id="npw" dir="ltr" value="${esc(genPassword())}" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <div class="row" style="margin-top:8px">
+      <button class="btn ghost sm" id="regen">اقترح واحد تاني</button>
+    </div>
+    <p class="muted" style="margin-top:8px">٨ حروف على الأقل. الباسورد القديم مش هيعمل بعد الحفظ.</p>
+    <div style="height:10px"></div>
+    <button class="btn red block" id="savepw">احفظ الباسورد</button>`);
+  $('#regen').onclick = () => { $('#npw').value = genPassword(); };
+  $('#savepw').onclick = async () => {
+    const pw = ($('#npw').value || '').trim();
+    if (pw.length < 8) { toast('٨ حروف على الأقل', true); return; }
+    const b = $('#savepw'); b.disabled = true; b.textContent = 'بيحفظ…';
+    try {
+      const r = await api('/rest/v1/rpc/owner_reset_password', { method: 'POST', body: JSON.stringify({ p_user: p.id, p_new_password: pw }) });
+      if (r && r.ok === false) throw new Error(r.error === 'weak_password' ? '٨ حروف على الأقل' : (r.error || 'فشل'));
+      closeSheet();
+      sheet(`<h2 style="margin-top:0">اتحفظ ✓</h2>
+        <p class="lede">${esc(p.email)}</p>
+        <div class="code" id="pwc">${esc(pw)}</div>
+        <p class="lede" style="margin-top:10px">انسخه وابعته له.</p>
+        <button class="btn teal block" id="cpw">انسخ الباسورد</button>
+        <div style="height:8px"></div>
+        <button class="btn ghost block" onclick="closeSheet()">قفل</button>`);
+      $('#cpw').onclick = async () => {
+        try { await navigator.clipboard.writeText(pw); toast('اتنسخ ✓'); } catch (e) { toast('انسخه بإيدك', true); }
+      };
+    } catch (e) {
+      toast(e.message, true);
+      b.disabled = false; b.textContent = 'احفظ الباسورد';
+    }
+  };
 }
 
 /* ---------- audit log (owner) ---------- */
