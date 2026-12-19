@@ -11,6 +11,7 @@ const VERSIONS = {
   v2: { label: 'v0.2', url: 'https://22joeuni.github.io/eh-elfeh-v2/', desc: 'النسخة القديمة (بالموسيقى)' }
 };
 const LIVE_URL = 'https://22joeuni.github.io/elfeh/';
+const TEST_URL = 'https://22joeuni.github.io/elfeh/test/';
 const LIVE_DEFAULT = 'v3';
 
 const $ = (s, el) => (el || document).querySelector(s);
@@ -119,6 +120,7 @@ async function loadProfile() {
   const p = rows && rows[0];
   if (!p) throw new Error('الأكونت ده مش متسجل في اللوحة');
   if (p.blocked) { await signOut(true); throw new Error('الأكونت ده متوقف'); }
+  if (p.role === 'tester') { await signOut(true); throw new Error('حسابك تيستر — استخدم لينك التجارب'); }
   state.profile = p;
   return p;
 }
@@ -179,7 +181,7 @@ function render() {
   }
   document.body.classList.toggle('is-owner', isOwner());
   $('#who').innerHTML = esc(state.profile.email) + '<br>' +
-    (isOwner() ? 'أونر' : (state.profile.can_edit ? 'يضيف ويعدل' : 'يضيف بس'));
+    (isOwner() ? 'أونر' : (state.profile.role === 'tester' ? 'تيستر' : (state.profile.can_edit ? 'أدمن' : 'يضيف بس')));
   paintLiveBar();
   renderTabs();
   if (state.tab === 'cards') renderCards();
@@ -497,6 +499,15 @@ async function renderLive() {
       </div>
       <p class="muted" style="margin-top:8px">اللينك ده بيفتح النسخة اللايف لوحدها — ابعته بدل لينكات النسخ.</p>
     </div>
+    <div class="card">
+      <label class="f" style="margin-top:0">لينك التجارب (أدمنز وتيسترز بس)</label>
+      <div class="code" id="testurl">${esc(TEST_URL)}</div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn ghost grow" id="cpt">انسخ</button>
+        <a class="btn ghost grow" href="${esc(TEST_URL)}" target="_blank" rel="noopener" style="text-decoration:none">افتحه</a>
+      </div>
+      <p class="muted" style="margin-top:8px">اللي بيدخل بحسابه يشوف كل النسخ ويجرّبها. محدش بيغيّر اللايف من هناك.</p>
+    </div>
     <h2>النسخ</h2>
     ${Object.keys(VERSIONS).map(key => {
       const v = VERSIONS[key], on = key === k;
@@ -518,6 +529,16 @@ async function renderLive() {
     }
   };
   view().querySelectorAll('button[data-set]').forEach(b => b.onclick = () => setLive(b.dataset.set));
+  const cpt = $('#cpt');
+  if (cpt) cpt.onclick = async () => {
+    try { await navigator.clipboard.writeText(TEST_URL); toast('اتنسخ ✓'); }
+    catch (e) {
+      const el = $('#testurl');
+      const r = document.createRange(); r.selectNodeContents(el);
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+      toast('اتحدد — انسخه بإيدك', true);
+    }
+  };
 }
 
 async function setLive(key) {
@@ -541,22 +562,28 @@ async function renderMembers() {
   catch (e) { view().innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
   view().innerHTML = `
     <h1>الأعضاء (${num(ps.length)})</h1>
-    <p class="lede">تقدر توقّف أي حد على طول، وتحدد مين يضيف بس ومين يعدل كمان، وتعمل باسورد جديد لأي حد.</p>
+    <p class="lede">تقدر تحدّد مين أدمن ومين تيستر، توقّف أي حد، وتعمل باسورد جديد. التيستر بيدخل لينك التجارب بس.</p>
     ${ps.map(p => {
       const isMe = p.id === state.profile.id;
+      const roleLabel = p.role === 'owner' ? 'أونر' : (p.role === 'tester' ? 'تيستر' : 'أدمن');
       return `<div class="card" data-u="${p.id}">
         <div class="row between">
           <div class="grow">
             <div class="q" dir="ltr" style="text-align:right">${esc(p.email)}</div>
-            <div class="muted">${esc(p.username || '')} · ${p.role === 'owner' ? 'أونر' : 'عضو'}${p.blocked ? ' · <span class="pill red">موقوف</span>' : ''}${p.can_edit ? '' : ' · <span class="pill">يضيف بس</span>'}</div>
+            <div class="muted">${esc(p.username || '')} · ${roleLabel}${p.blocked ? ' · <span class="pill red">موقوف</span>' : ''}${p.role === 'editor' && !p.can_edit ? ' · <span class="pill">يضيف بس</span>' : ''}</div>
           </div>
         </div>
-        ${isMe ? '<div class="muted" style="margin-top:6px">ده أكونتك.</div>' : `
+        ${isMe ? '<div class="muted" style="margin-top:6px">ده أكونتك.</div>'
+          : (p.role === 'owner' ? '<div class="muted" style="margin-top:6px">أونر تاني.</div>'
+          : `<div class="acts">
+          <button class="btn ${p.role === 'editor' ? 'teal' : 'ghost'} sm" data-act="role" data-role="editor">أدمن</button>
+          <button class="btn ${p.role === 'tester' ? 'teal' : 'ghost'} sm" data-act="role" data-role="tester">تيستر</button>
+        </div>
         <div class="acts">
-          <button class="btn ghost sm" data-act="edit">${p.can_edit ? 'يضيف بس' : 'يضيف ويعدل'}</button>
+          ${p.role === 'editor' ? `<button class="btn ghost sm" data-act="edit">${p.can_edit ? 'يضيف بس' : 'يضيف ويعدل'}</button>` : ''}
           <button class="btn ghost sm" data-act="block" style="color:${p.blocked ? 'var(--teal)' : 'var(--red)'}">${p.blocked ? 'فك الوقف' : 'وقّفه'}</button>
           <button class="btn ghost sm" data-act="pw">باسورد جديد</button>
-        </div>`}
+        </div>`)}
       </div>`;
     }).join('')}`;
   view().querySelectorAll('.card[data-u]').forEach(el => {
@@ -564,6 +591,15 @@ async function renderMembers() {
     el.querySelectorAll('button[data-act]').forEach(b => b.onclick = async () => {
       const a = b.dataset.act;
       try {
+        if (a === 'role') {
+          const r = b.dataset.role;
+          if (r === p.role) return;
+          const label = r === 'editor' ? 'أدمن' : 'تيستر';
+          if (!confirm('تخلي ' + p.email + ' ' + label + '؟' + (r === 'tester' ? '\n\nالتيستر بيدخل لينك التجارب بس، ومش بيدخل اللوحة.' : ''))) return;
+          const res = await api('/rest/v1/rpc/owner_set_role', { method: 'POST', body: JSON.stringify({ p_user: p.id, p_role: r }) });
+          if (res && res.ok === false) throw new Error(res.error === 'self' ? 'مش تقدر تغيّر دورك' : (res.error || 'فشل'));
+          toast('بقى ' + label + ' ✓'); renderMembers();
+        }
         if (a === 'edit') {
           await api('/rest/v1/rpc/owner_set_user', { method: 'POST', body: JSON.stringify({ p_user: p.id, p_can_edit: !p.can_edit }) });
           toast('اتغيرت الصلاحية ✓'); renderMembers();
