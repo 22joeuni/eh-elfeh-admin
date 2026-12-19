@@ -478,6 +478,7 @@ function bindReverts() {
 async function renderLive() {
   view().innerHTML = '<div class="empty">بتحمّل…</div>';
   await loadLive();
+  paintLiveBar();
   const k = liveKey(), V = VERSIONS[k];
   const when = state.live && state.live.updated_at
     ? new Date(state.live.updated_at).toLocaleString('ar-EG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
@@ -548,6 +549,7 @@ async function setLive(key) {
   try {
     const r = await api('/rest/v1/rpc/owner_set_live_version', { method: 'POST', body: JSON.stringify({ p_version: key }) });
     if (r && r.ok === false) throw new Error(r.error === 'owner_only' ? 'الأونر بس هو اللي يغيّر' : (r.error || 'فشل'));
+    state.live = Object.assign({ key: 'live_version' }, state.live || {}, { value: key });
     toast('اتغيّرت ✓');
     state.tab = 'live'; render();
   } catch (e) { toast(e.message, true); }
