@@ -760,11 +760,14 @@ const VLAB = { 'v0.3': 'v0.3 — اللايف', 'v0.4': 'v0.4 — تجارب', '
 function statCard(label, n, sub) {
   return `<div class="kpi"><div class="l">${esc(label)}</div><div class="n">${num(n)}</div>${sub ? `<div class="s">${esc(sub)}</div>` : ''}</div>`;
 }
+function dayKey(s) { return String(s == null ? '' : s).slice(0, 10); }
 function dayLabel(s) {
+  const k = dayKey(s);
   try {
-    const d = new Date(s + 'T00:00:00');
+    const d = new Date(k + 'T00:00:00');
+    if (isNaN(d.getTime())) return k;
     return d.toLocaleDateString('ar-EG', { weekday: 'short', day: 'numeric', month: 'short' });
-  } catch (e) { return s; }
+  } catch (e) { return k; }
 }
 
 async function renderStats() {
@@ -808,8 +811,8 @@ async function renderStats() {
     <h2>آخر ١٤ يوم</h2>
     <div class="card">
       <div class="trow head"><span>اليوم</span><span>مشاهدات</span><span>زوار</span><span>تثبيت</span></div>
-      ${daily.map(r => `<div class="trow ${r.day === todayStr ? 'today' : ''}">
-        <span>${esc(dayLabel(r.day))}${r.day === todayStr ? ' · النهاردة' : ''}</span>
+      ${daily.map(r => `<div class="trow ${dayKey(r.day) === todayStr ? 'today' : ''}">
+        <span>${esc(dayLabel(r.day))}${dayKey(r.day) === todayStr ? ' · النهاردة' : ''}</span>
         <span>${num(r.views)}</span><span>${num(r.visits)}</span><span>${num(r.installs)}</span>
       </div>`).join('')}
     </div>
