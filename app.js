@@ -7,12 +7,13 @@ const SKEY = 'ee_admin_session';
 
 /* النسخ المتاحة لللايف، واللينك الموحد اللي بيقرأها */
 const VERSIONS = {
+  v4: { label: 'v0.4', url: 'https://22joeuni.github.io/eh-elfeh-v4/', desc: 'نسخة الحسابات والشلل + علي صوتك' },
   v3: { label: 'v0.3', url: 'https://22joeuni.github.io/eh-elfeh-v3/', desc: 'نسخة الحسابات والشلل' },
   v2: { label: 'v0.2', url: 'https://22joeuni.github.io/eh-elfeh-v2/', desc: 'النسخة القديمة (بالموسيقى)' }
 };
 const LIVE_URL = 'https://22joeuni.github.io/elfeh/';
 const TEST_URL = 'https://22joeuni.github.io/elfeh/test/';
-const LIVE_DEFAULT = 'v3';
+const LIVE_DEFAULT = 'v4';
 
 const $ = (s, el) => (el || document).querySelector(s);
 const view = () => $('#view');
