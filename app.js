@@ -139,7 +139,12 @@ function renderLogin(msg) {
 
 /* ---------- shell ---------- */
 function render() {
-  if (!state.profile) { renderLogin(); return; }
+  const so = $('#signout');
+  if (!state.profile) { if (so) so.style.display = 'none'; renderLogin(); return; }
+  if (so) {
+    so.style.display = 'inline-flex';
+    so.onclick = async () => { await signOut(true); state.profile = null; renderLogin(); toast('خرجت'); };
+  }
   document.body.classList.toggle('is-owner', isOwner());
   $('#who').innerHTML = esc(state.profile.email) + '<br>' +
     (isOwner() ? 'أونر' : (state.profile.can_edit ? 'يضيف ويعدل' : 'يضيف بس'));
