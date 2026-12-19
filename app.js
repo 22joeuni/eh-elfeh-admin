@@ -74,6 +74,7 @@ async function signIn(email, password) {
   const d = await r.json().catch(() => ({}));
   if (!r.ok) {
     const m = d.error_description || d.msg || d.message || 'بيانات الدخول غلط';
+    if (/banned|blocked/i.test(m)) throw new Error('الأكونت ده موقوف — كلم صاحب اللوحة');
     throw new Error(/invalid/i.test(m) ? 'الإيميل أو الباسورد غلط' : m);
   }
   const s = { access_token: d.access_token, refresh_token: d.refresh_token, expires_at: Date.now() + (d.expires_in || 3600) * 1000, user: d.user };
