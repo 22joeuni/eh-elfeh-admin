@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#EFE0BE">
 <title>أدمن ايه الإفيه</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎛️</text></svg>">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="icon" href="icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 :root{
   --paper:#EFE0BE; --paper2:#F7EBD2; --ink:#14201F; --red:#D2232A; --teal:#1E7F72;
@@ -23,7 +25,16 @@ body{
 }
 .wrap{max-width:560px;margin:0 auto;padding:calc(10px + env(safe-area-inset-top)) 14px calc(88px + env(safe-area-inset-bottom))}
 header.top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;min-height:40px}
-.brand{font-weight:900;font-size:19px;line-height:1.3}
+.brand{font-weight:900;font-size:19px;line-height:1.3;display:flex;align-items:center;gap:7px}
+.brand .mark{width:26px;height:26px;border-radius:7px;display:block;flex:0 0 auto}
+.livebar{display:flex;align-items:center;gap:8px;background:var(--paper2);border:3px solid var(--ink);
+  border-radius:999px;padding:5px 10px 5px 6px;margin-bottom:10px;font-size:12.5px;font-weight:800;line-height:1.3}
+.livebar .lb-url{flex:1;min-width:0;color:var(--dim);font-size:11.5px;direction:ltr;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.livebar .btn{min-height:34px;font-size:12px;padding:4px 10px;box-shadow:none}
+.vrow{border:3px solid var(--ink);border-radius:10px;padding:10px;background:#FFFDF7;margin-bottom:8px}
+.vrow.on{background:var(--ink);color:var(--paper2)}
+.vrow .vt{font-weight:900;font-size:15px}
+.vrow .vd{font-size:12px;font-weight:700;line-height:1.6;opacity:.85}
 .brand em{font-style:normal;color:var(--red)}
 .who{font-size:11px;color:var(--dim);font-weight:700;text-align:left;line-height:1.35}
 h1{font-size:24px;margin:6px 0 2px;line-height:1.35}
@@ -100,15 +111,16 @@ body.is-owner .owner-flex{display:flex}
 <body>
 <div class="wrap">
   <header class="top">
-    <div class="brand">أدمن <em>ايه الإفيه</em></div>
+    <div class="brand"><img class="mark" src="logo.svg" alt=""><span>أدمن <em>ايه الإفيه</em></span></div>
     <div class="row" style="gap:6px;align-items:center">
       <div class="who" id="who"></div>
       <button class="btn ghost sm" id="signout" style="display:none">خروج</button>
     </div>
   </header>
+  <div class="livebar hide" id="livebar"></div>
   <main id="view"></main>
 </div>
 <nav class="tabs" id="tabs"></nav>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

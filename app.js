@@ -5,13 +5,21 @@ const KEY = 'sb_publishable_I22c_OOIwS0slj7kNybYiA_IExDOsES';
 const GAME_BASE = 'https://22joeuni.github.io/eh-elfeh-v2/';
 const SKEY = 'ee_admin_session';
 
+/* النسخ المتاحة لللايف، واللينك الموحد اللي بيقرأها */
+const VERSIONS = {
+  v3: { label: 'v0.3', url: 'https://22joeuni.github.io/eh-elfeh-v3/', desc: 'نسخة الحسابات والشلل' },
+  v2: { label: 'v0.2', url: 'https://22joeuni.github.io/eh-elfeh-v2/', desc: 'النسخة القديمة (بالموسيقى)' }
+};
+const LIVE_URL = 'https://22joeuni.github.io/elfeh/';
+const LIVE_DEFAULT = 'v3';
+
 const $ = (s, el) => (el || document).querySelector(s);
 const view = () => $('#view');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const AR = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
 const num = n => String(n == null ? 0 : n).replace(/\d/g, d => AR[+d]);
 
-const state = { tab: 'cards', cards: [], q: '', cat: 'الكل', profile: null, session: null, events: [] };
+const state = { tab: 'cards', cards: [], q: '', cat: 'الكل', profile: null, session: null, events: [], live: null };
 
 /* ---------- session ---------- */
 function loadSession() {
@@ -80,6 +88,28 @@ async function signIn(email, password) {
   const s = { access_token: d.access_token, refresh_token: d.refresh_token, expires_at: Date.now() + (d.expires_in || 3600) * 1000, user: d.user };
   saveSession(s);
   await loadProfile();
+  await loadLive();
+}
+
+/* ---------- live version ---------- */
+async function loadLive() {
+  try {
+    const rows = await api('/rest/v1/app_settings?select=*&key=eq.live_version');
+    state.live = (rows && rows[0]) || { key: 'live_version', value: LIVE_DEFAULT };
+  } catch (e) { state.live = state.live || { key: 'live_version', value: LIVE_DEFAULT }; }
+  return state.live;
+}
+const liveKey = () => { const v = state.live && state.live.value; return VERSIONS[v] ? v : LIVE_DEFAULT; };
+
+function paintLiveBar() {
+  const bar = $('#livebar'); if (!bar) return;
+  if (!state.profile) { bar.classList.add('hide'); bar.innerHTML = ''; return; }
+  const V = VERSIONS[liveKey()];
+  bar.classList.remove('hide');
+  bar.innerHTML = `<span>اللايف</span><span class="pill teal">${esc(V.label)}</span>
+    <span class="lb-url">${esc(LIVE_URL.replace('https://', '').replace(/\/$/, ''))}</span>
+    <button class="btn ghost sm" id="lbbtn">${isOwner() ? 'تغيير' : 'التفاصيل'}</button>`;
+  $('#lbbtn').onclick = () => { state.tab = 'live'; render(); };
 }
 
 async function loadProfile() {
@@ -110,6 +140,7 @@ function renderLogin(msg) {
   const so = $('#signout'); if (so) so.style.display = 'none';
   $('#tabs').innerHTML = '';
   $('#who').textContent = '';
+  const lb = $('#livebar'); if (lb) { lb.classList.add('hide'); lb.innerHTML = ''; }
   view().innerHTML = `
     <h1>ادخل اللوحة</h1>
     <p class="lede">الإيميل والباسورد اللي اتبعتوا لك.</p>
@@ -149,15 +180,17 @@ function render() {
   document.body.classList.toggle('is-owner', isOwner());
   $('#who').innerHTML = esc(state.profile.email) + '<br>' +
     (isOwner() ? 'أونر' : (state.profile.can_edit ? 'يضيف ويعدل' : 'يضيف بس'));
+  paintLiveBar();
   renderTabs();
   if (state.tab === 'cards') renderCards();
   else if (state.tab === 'new') renderForm(null);
+  else if (state.tab === 'live') renderLive();
   else if (state.tab === 'members') renderMembers();
   else if (state.tab === 'log') renderLog();
 }
 
 function renderTabs() {
-  const tabs = [['cards', '📚', 'الكروت'], ['new', '➕', 'كارت جديد']];
+  const tabs = [['cards', '📚', 'الكروت'], ['new', '➕', 'كارت جديد'], ['live', '🌐', 'النسخة']];
   if (isOwner()) tabs.push(['members', '👥', 'الأعضاء'], ['log', '📝', 'السجل']);
   $('#tabs').innerHTML = tabs.map(([k, i, t]) =>
     `<button data-tab="${k}" class="${state.tab === k ? 'on' : ''}"><span>${i}</span>${t}</button>`).join('');
@@ -405,7 +438,7 @@ async function cardHistory(card) {
 }
 
 function evHtml(e) {
-  const label = { insert: 'أضاف', update: 'عدّل', delete: 'حذف', user_update: 'غيّر صلاحية', password_reset: 'عمل باسورد جديد' }[e.action] || e.action;
+  const label = { insert: 'أضاف', update: 'عدّل', delete: 'حذف', user_update: 'غيّر صلاحية', password_reset: 'عمل باسورد جديد', version: 'غيّر النسخة اللايف' }[e.action] || e.action;
   const cls = e.action === 'delete' ? 'del' : (e.action === 'insert' ? 'add' : '');
   const when = new Date(e.at).toLocaleString('ar-EG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   let detail = '';
@@ -437,6 +470,66 @@ function bindReverts() {
       state.tab = 'cards'; render();
     } catch (e) { toast(e.message, true); }
   });
+}
+
+/* ---------- live version tab ---------- */
+async function renderLive() {
+  view().innerHTML = '<div class="empty">بتحمّل…</div>';
+  await loadLive();
+  const k = liveKey(), V = VERSIONS[k];
+  const when = state.live && state.live.updated_at
+    ? new Date(state.live.updated_at).toLocaleString('ar-EG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  const by = (state.live && state.live.updated_by_email) || '';
+  view().innerHTML = `
+    <h1>النسخة اللايف</h1>
+    <p class="lede">${isOwner() ? 'اختار نسخة وهتكون هي اللي بتفتح من اللينك الموحد على طول.' : 'دي النسخة اللي اللينك الموحد بيفتحها دلوقتي. الأونر بس هو اللي بيغيّرها.'}</p>
+    <div class="card">
+      <div class="row between"><div class="q">اللايف دلوقتي</div><span class="pill teal">${esc(V.label)}</span></div>
+      <div class="muted" style="margin-top:4px">${esc(V.desc)}</div>
+      ${when ? `<div class="muted" style="margin-top:2px">آخر تغيير: ${esc(when)}${by ? ' · ' + esc(by) : ''}</div>` : ''}
+    </div>
+    <div class="card">
+      <label class="f" style="margin-top:0">اللينك الموحد</label>
+      <div class="code" id="liveurl">${esc(LIVE_URL)}</div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn teal grow" id="cpl">انسخ اللينك</button>
+        <a class="btn ghost grow" href="${esc(LIVE_URL)}" target="_blank" rel="noopener" style="text-decoration:none">افتحه</a>
+      </div>
+      <p class="muted" style="margin-top:8px">اللينك ده بيفتح النسخة اللايف لوحدها — ابعته بدل لينكات النسخ.</p>
+    </div>
+    <h2>النسخ</h2>
+    ${Object.keys(VERSIONS).map(key => {
+      const v = VERSIONS[key], on = key === k;
+      return `<div class="vrow ${on ? 'on' : ''}" data-v="${key}">
+        <div class="row between"><div class="vt">${esc(v.label)}</div>${on ? '<span class="pill">شغّالة دلوقتي</span>' : ''}</div>
+        <div class="vd">${esc(v.desc)}</div>
+        ${isOwner() && !on ? `<button class="btn red sm" data-set="${key}" style="margin-top:8px">خلّيها هي اللايف</button>` : ''}
+      </div>`;
+    }).join('')}
+    ${isOwner() ? '<p class="muted">v0.1 (الديمو) مش موجودة في اللستة عن قصد — مش بنلمسها.</p>' : '<p class="muted">لو محتاج تغيّرها، كلّم الأونر.</p>'}`;
+  const cp = $('#cpl');
+  if (cp) cp.onclick = async () => {
+    try { await navigator.clipboard.writeText(LIVE_URL); toast('اتنسخ ✓'); }
+    catch (e) {
+      const el = $('#liveurl');
+      const r = document.createRange(); r.selectNodeContents(el);
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+      toast('اتحدد — انسخه بإيدك', true);
+    }
+  };
+  view().querySelectorAll('button[data-set]').forEach(b => b.onclick = () => setLive(b.dataset.set));
+}
+
+async function setLive(key) {
+  if (!isOwner()) return;
+  const V = VERSIONS[key]; if (!V) return;
+  if (!confirm('تخلّي ' + V.label + ' هي النسخة اللايف؟\n\nاللينك الموحد هيبدأ يفتحها على طول.')) return;
+  try {
+    const r = await api('/rest/v1/rpc/owner_set_live_version', { method: 'POST', body: JSON.stringify({ p_version: key }) });
+    if (r && r.ok === false) throw new Error(r.error === 'owner_only' ? 'الأونر بس هو اللي يغيّر' : (r.error || 'فشل'));
+    toast('اتغيّرت ✓');
+    state.tab = 'live'; render();
+  } catch (e) { toast(e.message, true); }
 }
 
 /* ---------- members (owner) ---------- */
@@ -561,6 +654,7 @@ async function boot() {
     try {
       if (!state.session.expires_at || state.session.expires_at < Date.now() + 60000) await refresh();
       await loadProfile();
+      await loadLive();
       render();
       return;
     } catch (e) {
