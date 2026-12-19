@@ -190,11 +190,13 @@ function render() {
   else if (state.tab === 'members') renderMembers();
   else if (state.tab === 'log') renderLog();
   else if (state.tab === 'stats') renderStats();
+  else if (state.tab === 'accounts') renderAccounts();
 }
 
 function renderTabs() {
   const tabs = [['cards', '📚', 'الكروت'], ['new', '➕', 'كارت جديد'], ['live', '🌐', 'النسخة']];
   tabs.push(['stats', '📊', 'الإحصائيات']);
+  tabs.push(['accounts', '📱', 'الحسابات']);
   if (isOwner()) tabs.push(['members', '👥', 'الأعضاء'], ['log', '📝', 'السجل']);
   $('#tabs').innerHTML = tabs.map(([k, i, t]) =>
     `<button data-tab="${k}" class="${state.tab === k ? 'on' : ''}"><span>${i}</span>${t}</button>`).join('');
@@ -823,6 +825,103 @@ async function renderStats() {
 
   const b = $('#statrefresh');
   if (b) b.onclick = () => { renderStats(); toast('اتحدّثت'); };
+}
+
+/* ---------- accounts tab ---------- */
+const WA = { accounts: [], q: '', total: 0 };
+
+function waNumber(phone) {
+  const d = String(phone || '').replace(/[^0-9]/g, '');
+  if (!d) return '';
+  if (d.startsWith('20')) return d;
+  if (d.startsWith('0')) return '20' + d.slice(1);
+  if (d.length === 10) return '20' + d;
+  return d;
+}
+function joinLabel(s) {
+  const v = String(s == null ? '' : s);
+  if (!v) return '—';
+  try {
+    const d = new Date(v);
+    if (isNaN(d.getTime())) return v.slice(0, 10);
+    return d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short', year: 'numeric' });
+  } catch (e) { return v.slice(0, 10); }
+}
+
+async function renderAccounts() {
+  view().innerHTML = '<div class="empty">بتحمّل…</div>';
+  let d = null;
+  try {
+    d = await api('/rest/v1/rpc/admin_accounts', { method: 'POST', body: JSON.stringify({ p_q: '' }) });
+  } catch (e) {
+    view().innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+    return;
+  }
+  if (!d || d.ok === false) {
+    const msg = (d && d.error) === 'not_member' ? 'الحسابات للأدمن والأونر بس' : 'مش قادر أجيب الحسابات';
+    view().innerHTML = `<div class="empty">${esc(msg)}</div>`;
+    return;
+  }
+  WA.accounts = d.accounts || [];
+  WA.total = d.total || 0;
+  drawAccounts();
+}
+
+function drawAccounts() {
+  const q = WA.q.trim().toLowerCase();
+  const qd = q.replace(/[^0-9]/g, '');
+  const rows = WA.accounts.filter(a => !q
+    || String(a.username || '').toLowerCase().includes(q)
+    || (qd && String(a.phone || '').includes(qd)));
+
+  view().innerHTML = `
+    <h1>الحسابات</h1>
+    <p class="lede">كل اللي عملوا حساب في اللعبة. الرقم ظاهر كامل عشان تكلم أي حد وتسأله عن تجربته.</p>
+    <div class="kpis">
+      ${statCard('إجمالي الحسابات', WA.total, 'من أول ما الحسابات اشتغلت')}
+      ${statCard('الظاهرين دلوقتي', rows.length, q ? 'نتيجة البحث' : 'كل الحسابات')}
+    </div>
+    <div class="row" style="margin:8px 0">
+      <input id="acctq" type="text" inputmode="search" class="grow" placeholder="دوّر بالاسم أو الرقم" value="${esc(WA.q)}">
+      <button class="btn ghost" id="acctrefresh">حدّث</button>
+    </div>
+    ${rows.length ? rows.map(a => `
+      <div class="card">
+        <div class="row between"><div class="q">${esc(a.username)}</div><span class="pill">${esc(a.group_name || 'من غير شلة')}</span></div>
+        <div class="muted" style="margin-top:4px">اتعمل: ${esc(joinLabel(a.created_at))}${a.groups_count > 1 ? ' · ' + num(a.groups_count) + ' شلل' : ''}</div>
+        <div dir="ltr" style="font-weight:900;font-size:19px;margin-top:8px;letter-spacing:1px">${esc(a.phone)}</div>
+        <div class="row" style="margin-top:8px">
+          <button class="btn ghost sm grow" data-act="acctcopy" data-phone="${esc(a.phone)}">نسخ</button>
+          <a class="btn teal sm grow" href="https://wa.me/${esc(waNumber(a.phone))}" target="_blank" rel="noopener">واتساب</a>
+        </div>
+      </div>`).join('') : '<div class="empty">مفيش نتايج بالبحث ده</div>'}
+    <p class="muted">الأرقام دي بتوصل للأدمن والأونر بس من جوه اللوحة بعد تسجيل الدخول — مش متاحة لأي حد تاني ولا من اللعبة.</p>`;
+
+  const qi = $('#acctq');
+  if (qi) {
+    qi.oninput = () => {
+      WA.q = qi.value;
+      drawAccounts();
+      const n = $('#acctq');
+      if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
+    };
+  }
+  const rb = $('#acctrefresh');
+  if (rb) rb.onclick = () => { renderAccounts(); toast('اتحدّثت'); };
+  view().querySelectorAll('[data-act=acctcopy]').forEach(b => {
+    b.onclick = async () => {
+      const ph = b.dataset.phone || '';
+      try { await navigator.clipboard.writeText(ph); toast('اتنسخ الرقم'); }
+      catch (e) {
+        const t = document.createElement('textarea');
+        t.value = ph; document.body.appendChild(t); t.select();
+        let ok = false;
+        try { ok = document.execCommand('copy'); } catch (err) {}
+        document.body.removeChild(t);
+        toast(ok ? 'اتنسخ الرقم' : 'مش قادر أنسخ — علّم على الرقم وانسخه');
+      }
+    };
+  });
 }
 
 /* ---------- boot ---------- */
