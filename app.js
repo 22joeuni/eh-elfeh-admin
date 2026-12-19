@@ -189,10 +189,12 @@ function render() {
   else if (state.tab === 'live') renderLive();
   else if (state.tab === 'members') renderMembers();
   else if (state.tab === 'log') renderLog();
+  else if (state.tab === 'stats') renderStats();
 }
 
 function renderTabs() {
   const tabs = [['cards', '📚', 'الكروت'], ['new', '➕', 'كارت جديد'], ['live', '🌐', 'النسخة']];
+  tabs.push(['stats', '📊', 'الإحصائيات']);
   if (isOwner()) tabs.push(['members', '👥', 'الأعضاء'], ['log', '📝', 'السجل']);
   $('#tabs').innerHTML = tabs.map(([k, i, t]) =>
     `<button data-tab="${k}" class="${state.tab === k ? 'on' : ''}"><span>${i}</span>${t}</button>`).join('');
@@ -749,6 +751,75 @@ async function renderLog() {
       return `<div class="card">${head ? `<div class="q" style="margin-bottom:4px">${esc(head)}</div>` : ''}${evHtml(e)}</div>`;
     }).join('') : '<div class="empty">مفيش حركة لسه.</div>'}`;
   bindReverts();
+}
+
+
+/* ---------- stats tab ---------- */
+const VLAB = { 'v0.3': 'v0.3 — اللايف', 'v0.4': 'v0.4 — تجارب', 'v0.2': 'v0.2 — القديمة' };
+
+function statCard(label, n, sub) {
+  return `<div class="kpi"><div class="l">${esc(label)}</div><div class="n">${num(n)}</div>${sub ? `<div class="s">${esc(sub)}</div>` : ''}</div>`;
+}
+function dayLabel(s) {
+  try {
+    const d = new Date(s + 'T00:00:00');
+    return d.toLocaleDateString('ar-EG', { weekday: 'short', day: 'numeric', month: 'short' });
+  } catch (e) { return s; }
+}
+
+async function renderStats() {
+  view().innerHTML = '<div class="empty">بتحمّل…</div>';
+  let d = null;
+  try {
+    d = await api('/rest/v1/rpc/stats_summary', { method: 'POST', body: JSON.stringify({ p_days: 14 }) });
+  } catch (e) {
+    view().innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+    return;
+  }
+  if (!d || d.ok === false) {
+    view().innerHTML = `<div class="empty">${esc((d && d.error) || 'مش قادر أجيب الأرقام')}</div>`;
+    return;
+  }
+  const T = d.total || {}, TD = d.today_counts || {};
+  const byV = {};
+  (d.versions || []).forEach(v => { byV[v.version] = v; });
+  const vkeys = ['v0.3', 'v0.4'].filter(k => true).concat(Object.keys(byV).filter(k => k !== 'v0.3' && k !== 'v0.4'));
+  const daily = (d.daily || []).slice().reverse();
+  const todayStr = d.today;
+
+  view().innerHTML = `
+    <h1>الإحصائيات</h1>
+    <p class="lede">أرقام حقيقية من أول يوم — بتتحدّث كل ما حد يفتح اللعبة.</p>
+    <div class="kpis">
+      ${statCard('زوار النهاردة', TD.visits, 'مشاهدات: ' + num(TD.views))}
+      ${statCard('تحميلات (تثبيت)', T.installs, 'تشغيل كتطبيق: ' + num(T.standalone))}
+      ${statCard('إجمالي المشاهدات', T.views, 'من أول ما العداد اشتغل')}
+      ${statCard('زيارات فريدة', T.visits, 'أجهزة مختلفة، مش عدد فتحات')}
+    </div>
+    <h2>كل نسخة لوحدها</h2>
+    ${vkeys.map(k => {
+      const v = byV[k] || { views: 0, visits: 0, installs: 0, standalone: 0 };
+      return `<div class="card">
+        <div class="row between"><div class="q">${esc(VLAB[k] || k)}</div><span class="pill">${num(v.views)} مشاهدة</span></div>
+        <div class="trow head" style="margin-top:6px"><span></span><span>مشاهدات</span><span>زوار</span><span>تثبيت</span></div>
+        <div class="trow"><span>المجموع</span><span>${num(v.views)}</span><span>${num(v.visits)}</span><span>${num(v.installs)}</span></div>
+      </div>`;
+    }).join('')}
+    <h2>آخر ١٤ يوم</h2>
+    <div class="card">
+      <div class="trow head"><span>اليوم</span><span>مشاهدات</span><span>زوار</span><span>تثبيت</span></div>
+      ${daily.map(r => `<div class="trow ${r.day === todayStr ? 'today' : ''}">
+        <span>${esc(dayLabel(r.day))}${r.day === todayStr ? ' · النهاردة' : ''}</span>
+        <span>${num(r.views)}</span><span>${num(r.visits)}</span><span>${num(r.installs)}</span>
+      </div>`).join('')}
+    </div>
+    <div class="row" style="margin-top:6px">
+      <button class="btn ghost grow" id="statrefresh">حدّث الأرقام</button>
+    </div>
+    <p class="muted">العداد بيحسب: فتحة صفحة (مشاهدة)، جهاز مختلف في نفس اليوم (زائر)، وضغط «حفظ على الهوم سكرين» اللي اتقبل (تثبيت). مفيش كوكيز ومفيش IP ومفيش أي بيانات شخصية — بس معرّف عشوائي بيتخزن في المتصفح.</p>`;
+
+  const b = $('#statrefresh');
+  if (b) b.onclick = () => { renderStats(); toast('اتحدّثت'); };
 }
 
 /* ---------- boot ---------- */
