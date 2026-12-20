@@ -524,6 +524,11 @@ async function renderLive() {
       </div>`;
     }).join('')}
     <div class="vrow" style="opacity:.92">
+      <div class="row between"><div class="vt">v0.5</div><span class="pill dim">تحت التطوير</span></div>
+      <div class="vd">ما تباصي بدل عالمكشوف، وسمّاع متسامح أكتر مع الغلط الإملائي. لسه بتتبني.</div>
+      <a class="btn ghost sm" href="https://22joeuni.github.io/eh-elfeh-v05/" target="_blank" rel="noopener" style="margin-top:8px;text-decoration:none">افتحها</a>
+    </div>
+    <div class="vrow" style="opacity:.92">
       <div class="row between"><div class="vt">v0.4.2</div><span class="pill dim">تست</span></div>
       <div class="vd">نسخة التجارب الحالية — فيها إصلاح السمّاع في المتصفح وسجل أحداثه. دي اللي بتتجرب.</div>
       <a class="btn ghost sm" href="https://22joeuni.github.io/eh-elfeh-v042/" target="_blank" rel="noopener" style="margin-top:8px;text-decoration:none">افتحها</a>
