@@ -8,7 +8,7 @@ const SKEY = 'ee_admin_session';
 /* النسخ المتاحة لللايف، واللينك الموحد اللي بيقرأها */
 const VERSIONS = {
   v3: { label: 'v0.3', url: 'https://22joeuni.github.io/eh-elfeh-v3/', desc: 'النسخة اللايف — الحسابات والشلل' },
-  v4: { label: 'v0.4', url: 'https://22joeuni.github.io/eh-elfeh-v4/', desc: 'معطل — السمّاع في المتصفح مش بيسجل الكلام (مش لايف)', tag: 'معطل' },
+  v4: { label: 'v0.4', url: 'https://22joeuni.github.io/eh-elfeh-v4/', desc: 'معطل — مش للاستخدام دلوقتي، استخدم v0.4.1 (مش لايف)', tag: 'معطل' },
   v2: { label: 'v0.2', url: 'https://22joeuni.github.io/eh-elfeh-v2/', desc: 'النسخة القديمة (بالموسيقى)' }
 };
 const LIVE_URL = 'https://22joeuni.github.io/elfeh/';
