@@ -8,7 +8,7 @@ const SKEY = 'ee_admin_session';
 /* النسخ المتاحة لللايف، واللينك الموحد اللي بيقرأها */
 const VERSIONS = {
   v3: { label: 'v0.3', url: 'https://22joeuni.github.io/eh-elfeh-v3/', desc: 'النسخة اللايف — الحسابات والشلل' },
-  v4: { label: 'v0.4', url: 'https://22joeuni.github.io/eh-elfeh-v4/', desc: 'نسخة التجارب — فيها علي صوتك (مش لايف)' },
+  v4: { label: 'v0.4', url: 'https://22joeuni.github.io/eh-elfeh-v4/', desc: 'معطل — السمّاع في المتصفح مش بيسجل الكلام (مش لايف)', tag: 'معطل' },
   v2: { label: 'v0.2', url: 'https://22joeuni.github.io/eh-elfeh-v2/', desc: 'النسخة القديمة (بالموسيقى)' }
 };
 const LIVE_URL = 'https://22joeuni.github.io/elfeh/';
@@ -518,13 +518,13 @@ async function renderLive() {
     ${Object.keys(VERSIONS).map(key => {
       const v = VERSIONS[key], on = key === k;
       return `<div class="vrow ${on ? 'on' : ''}" data-v="${key}">
-        <div class="row between"><div class="vt">${esc(v.label)}</div>${on ? '<span class="pill">شغّالة دلوقتي</span>' : ''}</div>
+        <div class="row between"><div class="vt">${esc(v.label)}${v.tag ? ' <span class="pill dim">' + esc(v.tag) + '</span>' : ''}</div>${on ? '<span class="pill">شغّالة دلوقتي</span>' : ''}</div>
         <div class="vd">${esc(v.desc)}</div>
         ${isOwner() && !on ? `<button class="btn red sm" data-set="${key}" style="margin-top:8px">خلّيها هي اللايف</button>` : ''}
       </div>`;
     }).join('')}
     <div class="vrow" style="opacity:.92">
-      <div class="row between"><div class="vt">v0.4.1</div><span class="pill dim">محفوظة</span></div>
+      <div class="row between"><div class="vt">v0.4.1</div><span class="pill dim">تست</span></div>
       <div class="vd">نسخة v0.4 زي ما كانت شغالة يوم ٢٠ ديسمبر — للرجوع بس، مابتدخلش اللايف ومابننشرهاش.</div>
       <a class="btn ghost sm" href="https://22joeuni.github.io/eh-elfeh-v041/" target="_blank" rel="noopener" style="margin-top:8px;text-decoration:none">افتحها</a>
     </div>
