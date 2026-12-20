@@ -12,7 +12,7 @@ const VERSIONS = {
   v2: { label: 'v0.2', url: 'https://22joeuni.github.io/eh-elfeh-v2/', desc: 'النسخة القديمة (بالموسيقى)' }
 };
 const LIVE_URL = 'https://22joeuni.github.io/elfeh/';
-const TEST_URL = 'https://22joeuni.github.io/elfeh/tester/';
+const TEST_URL = 'https://22joeuni.github.io/elfeh/test/';
 const LIVE_DEFAULT = 'v3';
 
 const $ = (s, el) => (el || document).querySelector(s);
@@ -506,7 +506,7 @@ async function renderLive() {
       <p class="muted" style="margin-top:8px">اللينك ده بيفتح النسخة اللايف لوحدها — ابعته بدل لينكات النسخ.</p>
     </div>
     <div class="card">
-      <label class="f" style="margin-top:0">لينك التجارب (أدمنز وتيسترز بس)</label>
+      <label class="f" style="margin-top:0">لينك التيست (أدمنز وتيسترز بس)</label>
       <div class="code" id="testurl">${esc(TEST_URL)}</div>
       <div class="row" style="margin-top:8px">
         <button class="btn ghost grow" id="cpt">انسخ</button>
@@ -523,6 +523,11 @@ async function renderLive() {
         ${isOwner() && !on ? `<button class="btn red sm" data-set="${key}" style="margin-top:8px">خلّيها هي اللايف</button>` : ''}
       </div>`;
     }).join('')}
+    <div class="vrow" style="opacity:.92">
+      <div class="row between"><div class="vt">v0.4.1</div><span class="pill dim">محفوظة</span></div>
+      <div class="vd">نسخة v0.4 زي ما كانت شغالة يوم ٢٠ ديسمبر — للرجوع بس، مابتدخلش اللايف ومابننشرهاش.</div>
+      <a class="btn ghost sm" href="https://22joeuni.github.io/eh-elfeh-v041/" target="_blank" rel="noopener" style="margin-top:8px;text-decoration:none">افتحها</a>
+    </div>
     ${isOwner() ? '<p class="muted">v0.1 (الديمو) مش موجودة في اللستة عن قصد — مش بنلمسها.</p>' : '<p class="muted">لو محتاج تغيّرها، كلّم الأونر.</p>'}`;
   const cp = $('#cpl');
   if (cp) cp.onclick = async () => {
